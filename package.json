@@ -22,6 +22,8 @@
     "lint": "npm run lint --workspace @huaweipulse/server",
     "test": "npm run test --workspace @huaweipulse/server",
     "eval:offline": "powershell -ExecutionPolicy Bypass -File tests/evaluate_pulse.ps1",
+    "eval:maas": "powershell -ExecutionPolicy Bypass -File tests/evaluate_pulse.ps1 -ProviderType MAAS",
+    "verify:cloud": "powershell -ExecutionPolicy Bypass -File scripts/verify-cloud-deps.ps1",
     "presubmit": "powershell -ExecutionPolicy Bypass -File scripts/presubmit.ps1"
   }
 }

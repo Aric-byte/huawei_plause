@@ -1,6 +1,6 @@
 # HuaweiPulse Agent P-02 离线评测基线（NONE / LOCAL_RULE）
 
-> 生成时间：2026-12-02T03:23:43.656Z
+> 生成时间：2026-12-02T05:43:11.341Z
 > 数据集：`tests/datasets/pulse_eval_cases.json`
 > 数据集版本：1.0.0
 > 数据集 SHA-256：`b888a47c950e52d47b58ac1395334f32dbd24a36d27bdb271facae7d7926270e`
