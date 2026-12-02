@@ -1,0 +1,35 @@
+# ===== 凭据与环境（禁止入库）=====
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ===== 依赖与构建产物 =====
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# ===== 部署状态（auto-deploy 含 Terraform state 与私钥，禁止入库）=====
+.auto-deploy/
+
+# ===== 日志与测试产物 =====
+*.log
+logs/
+test-results/
+
+# ===== IDE 与工具内部文件 =====
+.idea/
+.vscode/
+.security/
+.codeartsdoer/specs/
+.arts/
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+desktop.ini
