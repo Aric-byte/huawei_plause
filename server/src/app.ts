@@ -10,19 +10,25 @@ import { redactSecrets } from './domain/redact.js';
 import type { CapabilityReport, HealthReport } from './domain/types.js';
 import { createAskRouter } from './routes/ask-router.js';
 import { createCapabilitiesRouter } from './routes/capabilities-router.js';
+import { createDeliveriesRouter } from './routes/deliveries-router.js';
 import { createHealthRouter } from './routes/health-router.js';
 import { createItemsRouter } from './routes/items-router.js';
 import { sendError } from './routes/response.js';
 import { createSourcesRouter } from './routes/sources-router.js';
+import { createSubscriptionsRouter } from './routes/subscriptions-router.js';
 import type { AskService } from './services/ask-service.js';
 import type { ItemService, SourceService } from './services/catalog-service.js';
 import type { CollectService } from './services/collect-service.js';
+import type { DeliveryService } from './services/delivery-service.js';
+import type { SubscriptionService } from './services/subscription-service.js';
 
 export interface AppDependencies {
     collectService: CollectService;
     itemService: ItemService;
     sourceService: SourceService;
     askService: AskService;
+    subscriptionService: SubscriptionService;
+    deliveryService: DeliveryService;
     healthProvider: () => Promise<HealthReport>;
     capabilitiesProvider: () => Promise<CapabilityReport>;
     staticDir?: string | null;
@@ -55,6 +61,11 @@ export function createApp(deps: AppDependencies): Express {
     app.use('/api/v1/sources', createSourcesRouter(deps.sourceService));
     app.use('/api/v1/capabilities', createCapabilitiesRouter(deps.capabilitiesProvider));
     app.use('/api/v1/ask', createAskRouter(deps.askService));
+    app.use(
+        '/api/v1/subscriptions',
+        createSubscriptionsRouter(deps.subscriptionService),
+    );
+    app.use('/api/v1/deliveries', createDeliveriesRouter(deps.deliveryService));
 
     app.use('/api', (_req, res) => {
         sendError(res, 404, 'NOT_FOUND', '接口不存在');

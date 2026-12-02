@@ -7,12 +7,20 @@ import type { Pool as PgPool } from 'pg';
 
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import type { ItemRepository, PulseCache, SourceRepository } from './domain/ports.js';
+import type {
+    DeliveryRepository,
+    ItemRepository,
+    PulseCache,
+    SourceRepository,
+    SubscriptionRepository,
+} from './domain/ports.js';
 import { redactSecrets } from './domain/redact.js';
 import type { CapabilityReport, HealthReport } from './domain/types.js';
+import { createCronScheduler, type CronScheduler } from './infra/cron-scheduler.js';
 import { FixtureFetcher } from './infra/fixture-fetcher.js';
 import { PublicSourceFetcher } from './infra/http-fetcher.js';
 import { createIntelligence } from './infra/maas-client.js';
+import { createMailer } from './infra/mailer.js';
 import { MemoryPulseCache } from './infra/memory-cache.js';
 import { MemoryRepository } from './infra/memory-repository.js';
 import { PgRepository } from './infra/pg-repository.js';
@@ -22,10 +30,16 @@ import { createRedisClient, RedisPulseCache } from './infra/redis-cache.js';
 import { AskService } from './services/ask-service.js';
 import { ItemService, SourceService } from './services/catalog-service.js';
 import { CollectService } from './services/collect-service.js';
+import { DeliveryService } from './services/delivery-service.js';
+import { SubscriptionService } from './services/subscription-service.js';
 
 const { Pool } = pg;
 
-type Repository = SourceRepository & ItemRepository;
+type Repository =
+    & SourceRepository
+    & ItemRepository
+    & SubscriptionRepository
+    & DeliveryRepository;
 type DatabaseDriver = 'POSTGRES' | 'MEMORY';
 
 function loadEnvironment(): void {
@@ -127,9 +141,15 @@ async function selectCache(config: ReturnType<typeof loadConfig>): Promise<Pulse
     return cache;
 }
 
-function registerShutdown(server: Server, pool: PgPool | null, cache: PulseCache): void {
+function registerShutdown(
+    server: Server,
+    pool: PgPool | null,
+    cache: PulseCache,
+    scheduler: CronScheduler,
+): void {
     const shutdown = async (signal: string): Promise<void> => {
         console.log(`[server] 收到 ${signal}，正在优雅退出...`);
+        scheduler.stop();
         server.close();
         if (pool) {
             try {
@@ -166,6 +186,16 @@ async function main(): Promise<void> {
         apiKey: config.maasApiKey,
         model: config.maasModel,
         timeoutMs: config.maasTimeoutMs,
+    });
+    const mailer = createMailer({
+        enabled: config.mailEnabled,
+        host: config.mailHost,
+        port: config.mailPort,
+        secure: config.mailSecure,
+        user: config.mailUser,
+        pass: config.mailPass,
+        from: config.mailFrom,
+        connectionTimeoutMs: config.fetchTimeoutMs,
     });
 
     const staticDir = path.resolve(path.dirname(locateServerRoot()), 'web', 'dist');
@@ -216,7 +246,7 @@ async function main(): Promise<void> {
             },
             mail: {
                 enabled: config.mailEnabled,
-                mode: config.mailEnabled ? 'SMTP' : 'DRY_RUN',
+                mode: mailer.mode,
             },
         };
     };
@@ -253,30 +283,56 @@ async function main(): Promise<void> {
                 snapshotDiff: true,
                 localFallback: true,
                 xssSafeText: true,
+                delivery: true,
             },
         };
     };
 
+    const collectService = new CollectService({
+        sources: repository,
+        items: repository,
+        fetchers: [new PublicSourceFetcher(), new FixtureFetcher()],
+        intelligence,
+        cache,
+        fetchTimeoutMs: config.fetchTimeoutMs,
+        fetchMaxItemsPerSource: config.fetchMaxItemsPerSource,
+        collectRateLimitSeconds: config.collectRateLimitSeconds,
+        collectLockTtlMs: config.collectLockTtlMs,
+        itemCacheTtlSeconds: config.redisItemTtlSeconds,
+        dedupCacheTtlSeconds: config.redisDedupTtlSeconds,
+    });
+    const subscriptionService = new SubscriptionService(repository);
+    const deliveryService = new DeliveryService({
+        subscriptions: repository,
+        items: repository,
+        deliveries: repository,
+        mailer,
+        logger: (message) => console.log(message),
+    });
+    const scheduler = createCronScheduler({
+        enabled: config.cronEnabled,
+        expression: config.cronSchedule,
+        logger: (message) => console.log(message),
+        onTick: async () => {
+            const collectResult = await collectService.collect();
+            const dispatchResult = await deliveryService.dispatch();
+            console.log(
+                `[cron] 采集入库 ${collectResult.inserted} 条，` +
+                `推送 ${dispatchResult.delivered} 条，跳过 ${dispatchResult.skipped} 条。`,
+            );
+        },
+    });
+
     const app = createApp({
-        collectService: new CollectService({
-            sources: repository,
-            items: repository,
-            fetchers: [new PublicSourceFetcher(), new FixtureFetcher()],
-            intelligence,
-            cache,
-            fetchTimeoutMs: config.fetchTimeoutMs,
-            fetchMaxItemsPerSource: config.fetchMaxItemsPerSource,
-            collectRateLimitSeconds: config.collectRateLimitSeconds,
-            collectLockTtlMs: config.collectLockTtlMs,
-            itemCacheTtlSeconds: config.redisItemTtlSeconds,
-            dedupCacheTtlSeconds: config.redisDedupTtlSeconds,
-        }),
+        collectService,
         itemService: new ItemService(repository, {
             cache,
             itemCacheTtlSeconds: config.redisItemTtlSeconds,
         }),
         sourceService: new SourceService(repository),
         askService: new AskService(repository, intelligence),
+        subscriptionService,
+        deliveryService,
         healthProvider,
         capabilitiesProvider,
         staticDir,
@@ -286,11 +342,13 @@ async function main(): Promise<void> {
         console.log(
             `[server] HuaweiPulse Agent 已启动：http://0.0.0.0:${config.port} ` +
             `(db=${driver}, redis=${config.redisEnabled ? 'CONFIGURED' : 'DISABLED'}, ` +
-            `maas=${intelligence.mode}, mail=${config.mailEnabled ? 'SMTP' : 'DRY_RUN'})`,
+            `maas=${intelligence.mode}, mail=${mailer.mode}, ` +
+            `cron=${config.cronEnabled ? config.cronSchedule : 'DISABLED'})`,
         );
     });
+    scheduler.start();
 
-    registerShutdown(server, pool, cache);
+    registerShutdown(server, pool, cache, scheduler);
 }
 
 void main().catch((error: unknown) => {

@@ -19,6 +19,12 @@ export interface AppConfig {
     maasModel: string;
     maasTimeoutMs: number;
     mailEnabled: boolean;
+    mailHost: string | null;
+    mailPort: number;
+    mailSecure: boolean;
+    mailUser: string | null;
+    mailPass: string | null;
+    mailFrom: string | null;
     fetchTimeoutMs: number;
     fetchMaxItemsPerSource: number;
     cronEnabled: boolean;
@@ -78,6 +84,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         maasModel: nonEmpty(env.MAAS_MODEL) ?? 'default',
         maasTimeoutMs: clamp(parseInteger(env.MAAS_TIMEOUT_MS, 8000), 1000, 60000),
         mailEnabled,
+        mailHost: nonEmpty(env.MAIL_HOST),
+        mailPort: clamp(parseInteger(env.MAIL_PORT, 465), 1, 65535),
+        mailSecure: env.MAIL_SECURE === 'true',
+        mailUser: nonEmpty(env.MAIL_USER),
+        mailPass: nonEmpty(env.MAIL_PASS),
+        mailFrom: nonEmpty(env.MAIL_FROM),
         fetchTimeoutMs: clamp(parseInteger(env.FETCH_TIMEOUT_MS, 10000), 1000, 60000),
         fetchMaxItemsPerSource: clamp(parseInteger(env.FETCH_MAX_ITEMS_PER_SOURCE, 20), 1, 200),
         cronEnabled: env.CRON_ENABLED === 'true',

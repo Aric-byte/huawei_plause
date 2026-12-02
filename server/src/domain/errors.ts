@@ -2,6 +2,7 @@ export type AppErrorCode =
     | 'VALIDATION_FAILED'
     | 'NOT_FOUND'
     | 'SOURCE_NOT_FOUND'
+    | 'CONFLICT'
     | 'INTERNAL_ERROR'
     | 'DB_UNAVAILABLE';
 
@@ -28,5 +29,9 @@ export class AppError extends Error {
 
     static sourceNotFound(code: string): AppError {
         return new AppError('SOURCE_NOT_FOUND', `未找到可用的采集源：${code}`, 404);
+    }
+
+    static conflict(message: string): AppError {
+        return new AppError('CONFLICT', message, 409);
     }
 }

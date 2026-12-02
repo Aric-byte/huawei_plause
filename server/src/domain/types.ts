@@ -125,6 +125,90 @@ export interface AskAnswer {
     generationMode: GenerationMode;
 }
 
+export const DIGEST_FREQUENCIES = ['IMMEDIATE', 'DAILY'] as const;
+export type DigestFrequency = (typeof DIGEST_FREQUENCIES)[number];
+
+export const DELIVERY_MODES = ['SMTP', 'DRY_RUN'] as const;
+export type DeliveryMode = (typeof DELIVERY_MODES)[number];
+
+export const DELIVERY_STATUSES = ['SENT', 'DRY_RUN', 'FAILED'] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export interface Subscription {
+    id: string;
+    subscriberName: string;
+    email: string;
+    techStacks: string[];
+    minImpactLevel: ImpactLevel;
+    digestFrequency: DigestFrequency;
+    active: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface DeliveryLog {
+    id: string;
+    subscriptionId: string | null;
+    itemIds: string[];
+    dedupKey: string;
+    deliveryMode: DeliveryMode;
+    status: DeliveryStatus;
+    subject: string;
+    htmlPreview: string;
+    errorMessage: string | null;
+    sentAt: string;
+}
+
+export interface DeliveryLogSummary {
+    id: string;
+    subscriptionId: string | null;
+    itemIds: string[];
+    dedupKey: string;
+    deliveryMode: DeliveryMode;
+    status: DeliveryStatus;
+    subject: string;
+    errorMessage: string | null;
+    sentAt: string;
+    hasHtmlPreview: boolean;
+}
+
+export interface DeliveryPage {
+    items: DeliveryLogSummary[];
+    total: number;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+}
+
+export interface DeliveryQuery {
+    page: number;
+    pageSize: number;
+    subscriptionId?: string;
+}
+
+export interface DispatchItemResult {
+    subscriptionId: string;
+    email: string;
+    subscriberName: string;
+    itemIds: string[];
+    status: 'SENT' | 'DRY_RUN' | 'FAILED' | 'SKIPPED';
+    deliveryMode: DeliveryMode | null;
+    dedupKey: string | null;
+    subject: string | null;
+    error?: string;
+}
+
+export interface DispatchResult {
+    startedAt: string;
+    finishedAt: string;
+    subscriptionsProcessed: number;
+    delivered: number;
+    skipped: number;
+    failed: number;
+    dryRun: number;
+    results: DispatchItemResult[];
+}
+
 export interface CapabilityReport {
     service: string;
     version: string;
@@ -155,6 +239,7 @@ export interface CapabilityReport {
         snapshotDiff: boolean;
         localFallback: boolean;
         xssSafeText: boolean;
+        delivery: boolean;
     };
 }
 

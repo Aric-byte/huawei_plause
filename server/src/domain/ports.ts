@@ -1,5 +1,11 @@
 import type {
     AskAnswer,
+    DeliveryLog,
+    DeliveryMode,
+    DeliveryPage,
+    DeliveryQuery,
+    DeliveryStatus,
+    DigestFrequency,
     GenerationMode,
     ImpactLevel,
     ItemPage,
@@ -9,6 +15,7 @@ import type {
     PulseSource,
     RawContentItem,
     SnapshotDiff,
+    Subscription,
 } from './types.js';
 
 export interface FetchOptions {
@@ -125,4 +132,70 @@ export interface IntelligencePort {
     readonly mode: 'MAAS' | 'LOCAL_RULE';
     analyze(input: IntelligenceAnalyzeInput): Promise<PulseAnalysis>;
     answer(request: AskRequest): Promise<AskAnswer>;
+}
+export interface SubscriptionCreateInput {
+    subscriberName: string;
+    email: string;
+    techStacks: string[];
+    minImpactLevel: ImpactLevel;
+    digestFrequency: DigestFrequency;
+    active: boolean;
+}
+
+export interface SubscriptionUpdateInput {
+    subscriberName?: string;
+    email?: string;
+    techStacks?: string[];
+    minImpactLevel?: ImpactLevel;
+    digestFrequency?: DigestFrequency;
+    active?: boolean;
+}
+
+export interface SubscriptionRepository {
+    listSubscriptions(): Promise<Subscription[]>;
+    getSubscriptionById(subscriptionId: string): Promise<Subscription | null>;
+    findSubscriptionByEmail(email: string): Promise<Subscription | null>;
+    createSubscription(input: SubscriptionCreateInput): Promise<Subscription>;
+    updateSubscription(
+        subscriptionId: string,
+        patch: SubscriptionUpdateInput,
+    ): Promise<Subscription | null>;
+}
+
+export interface DeliveryInsertInput {
+    subscriptionId: string | null;
+    itemIds: string[];
+    dedupKey: string;
+    deliveryMode: DeliveryMode;
+    status: DeliveryStatus;
+    subject: string;
+    htmlPreview: string;
+    errorMessage: string | null;
+    sentAt: Date;
+}
+
+export interface DeliveryRepository {
+    findDeliveryByDedupKey(dedupKey: string): Promise<DeliveryLog | null>;
+    saveDelivery(input: DeliveryInsertInput): Promise<DeliveryLog>;
+    listDeliveries(query: DeliveryQuery): Promise<DeliveryPage>;
+    getDeliveryById(deliveryId: string): Promise<DeliveryLog | null>;
+    listDeliveredItemIds(subscriptionId: string): Promise<string[]>;
+}
+
+export interface MailMessage {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+}
+
+export interface MailSendResult {
+    mode: DeliveryMode;
+    status: DeliveryStatus;
+    errorMessage?: string;
+}
+
+export interface MailPort {
+    readonly mode: DeliveryMode;
+    send(message: MailMessage): Promise<MailSendResult>;
 }

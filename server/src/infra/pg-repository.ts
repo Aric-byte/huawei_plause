@@ -1,6 +1,13 @@
 import type { Pool } from 'pg';
 
 import type {
+    DeliveryLog,
+    DeliveryLogSummary,
+    DeliveryMode,
+    DeliveryPage,
+    DeliveryQuery,
+    DeliveryStatus,
+    DigestFrequency,
     GenerationMode,
     ImpactLevel,
     ItemPage,
@@ -9,13 +16,20 @@ import type {
     PulseSource,
     SnapshotDiff,
     SourceType,
+    Subscription,
 } from '../domain/types.js';
+import { TEST_DEDUP_PREFIX } from '../domain/subscription.js';
 import type {
+    DeliveryInsertInput,
+    DeliveryRepository,
     ItemInsertInput,
     ItemRepository,
     ItemUpdateInput,
     SnapshotDiffInput,
     SourceRepository,
+    SubscriptionCreateInput,
+    SubscriptionRepository,
+    SubscriptionUpdateInput,
 } from '../domain/ports.js';
 
 interface SourceRow {
@@ -60,6 +74,44 @@ interface DiffRow {
     added_lines: string[] | string | null;
     removed_lines: string[] | string | null;
     detected_at: Date | string;
+}
+
+interface SubscriptionRow {
+    id: string;
+    subscriber_name: string;
+    email: string;
+    tech_stacks: string[] | null;
+    min_impact_level: ImpactLevel;
+    digest_frequency: DigestFrequency;
+    active: boolean;
+    created_at: Date | string;
+    updated_at: Date | string;
+}
+
+interface DeliveryRow {
+    id: string;
+    subscription_id: string | null;
+    item_ids: string[] | string | null;
+    dedup_key: string;
+    delivery_mode: DeliveryMode;
+    status: DeliveryStatus;
+    subject: string;
+    html_preview: string;
+    error_message: string | null;
+    sent_at: Date | string;
+}
+
+interface DeliverySummaryRow {
+    id: string;
+    subscription_id: string | null;
+    item_ids: string[] | string | null;
+    dedup_key: string;
+    delivery_mode: DeliveryMode;
+    status: DeliveryStatus;
+    subject: string;
+    error_message: string | null;
+    sent_at: Date | string;
+    has_html_preview: boolean;
 }
 
 function toIso(value: Date | string | null | undefined): string | null {
@@ -136,10 +188,55 @@ function mapDiff(row: DiffRow): SnapshotDiff {
     };
 }
 
+function mapSubscription(row: SubscriptionRow): Subscription {
+    return {
+        id: String(row.id),
+        subscriberName: row.subscriber_name,
+        email: row.email,
+        techStacks: row.tech_stacks ?? [],
+        minImpactLevel: row.min_impact_level,
+        digestFrequency: row.digest_frequency,
+        active: row.active,
+        createdAt: toIso(row.created_at) ?? new Date(0).toISOString(),
+        updatedAt: toIso(row.updated_at) ?? new Date(0).toISOString(),
+    };
+}
+
+function mapDelivery(row: DeliveryRow): DeliveryLog {
+    return {
+        id: String(row.id),
+        subscriptionId: row.subscription_id === null ? null : String(row.subscription_id),
+        itemIds: toStringArray(row.item_ids),
+        dedupKey: row.dedup_key,
+        deliveryMode: row.delivery_mode,
+        status: row.status,
+        subject: row.subject,
+        htmlPreview: row.html_preview,
+        errorMessage: row.error_message,
+        sentAt: toIso(row.sent_at) ?? new Date(0).toISOString(),
+    };
+}
+
+function mapDeliverySummary(row: DeliverySummaryRow): DeliveryLogSummary {
+    return {
+        id: String(row.id),
+        subscriptionId: row.subscription_id === null ? null : String(row.subscription_id),
+        itemIds: toStringArray(row.item_ids),
+        dedupKey: row.dedup_key,
+        deliveryMode: row.delivery_mode,
+        status: row.status,
+        subject: row.subject,
+        errorMessage: row.error_message,
+        sentAt: toIso(row.sent_at) ?? new Date(0).toISOString(),
+        hasHtmlPreview: row.has_html_preview,
+    };
+}
+
 /**
  * PostgreSQL 16 仓储实现（兼容华为云 RDS PostgreSQL，独立库 huaweipulse）。
  */
-export class PgRepository implements SourceRepository, ItemRepository {
+export class PgRepository
+    implements SourceRepository, ItemRepository, SubscriptionRepository, DeliveryRepository {
     constructor(private readonly pool: Pool) { }
 
     async listSources(): Promise<PulseSource[]> {
@@ -349,5 +446,220 @@ export class PgRepository implements SourceRepository, ItemRepository {
             [itemId],
         );
         return result.rows.map(mapDiff);
+    }
+
+    async listSubscriptions(): Promise<Subscription[]> {
+        const result = await this.pool.query<SubscriptionRow>(
+            'SELECT * FROM pulse_subscription ORDER BY id ASC',
+        );
+        return result.rows.map(mapSubscription);
+    }
+
+    async getSubscriptionById(subscriptionId: string): Promise<Subscription | null> {
+        if (!/^\d+$/.test(subscriptionId)) {
+            return null;
+        }
+        const result = await this.pool.query<SubscriptionRow>(
+            'SELECT * FROM pulse_subscription WHERE id = $1 LIMIT 1',
+            [subscriptionId],
+        );
+        const row = result.rows[0];
+        return row ? mapSubscription(row) : null;
+    }
+
+    async findSubscriptionByEmail(email: string): Promise<Subscription | null> {
+        const result = await this.pool.query<SubscriptionRow>(
+            'SELECT * FROM pulse_subscription WHERE LOWER(email) = LOWER($1) LIMIT 1',
+            [email],
+        );
+        const row = result.rows[0];
+        return row ? mapSubscription(row) : null;
+    }
+
+    async createSubscription(input: SubscriptionCreateInput): Promise<Subscription> {
+        const result = await this.pool.query<SubscriptionRow>(
+            `INSERT INTO pulse_subscription (
+               subscriber_name, email, tech_stacks, min_impact_level, digest_frequency, active
+             ) VALUES ($1,$2,$3,$4,$5,$6)
+             RETURNING *`,
+            [
+                input.subscriberName,
+                input.email,
+                input.techStacks,
+                input.minImpactLevel,
+                input.digestFrequency,
+                input.active,
+            ],
+        );
+        const row = result.rows[0];
+        if (!row) {
+            throw new Error('创建订阅失败：未返回记录');
+        }
+        return mapSubscription(row);
+    }
+
+    async updateSubscription(
+        subscriptionId: string,
+        patch: SubscriptionUpdateInput,
+    ): Promise<Subscription | null> {
+        if (!/^\d+$/.test(subscriptionId)) {
+            return null;
+        }
+
+        const fields: string[] = [];
+        const values: Array<string | number | boolean | string[]> = [];
+        if (patch.subscriberName !== undefined) {
+            values.push(patch.subscriberName);
+            fields.push(`subscriber_name = $${values.length}`);
+        }
+        if (patch.email !== undefined) {
+            values.push(patch.email);
+            fields.push(`email = $${values.length}`);
+        }
+        if (patch.techStacks !== undefined) {
+            values.push(patch.techStacks);
+            fields.push(`tech_stacks = $${values.length}`);
+        }
+        if (patch.minImpactLevel !== undefined) {
+            values.push(patch.minImpactLevel);
+            fields.push(`min_impact_level = $${values.length}`);
+        }
+        if (patch.digestFrequency !== undefined) {
+            values.push(patch.digestFrequency);
+            fields.push(`digest_frequency = $${values.length}`);
+        }
+        if (patch.active !== undefined) {
+            values.push(patch.active);
+            fields.push(`active = $${values.length}`);
+        }
+
+        if (fields.length === 0) {
+            return this.getSubscriptionById(subscriptionId);
+        }
+
+        values.push(subscriptionId);
+        const result = await this.pool.query<SubscriptionRow>(
+            `UPDATE pulse_subscription SET
+               ${fields.join(', ')},
+               updated_at = NOW()
+             WHERE id = $${values.length}
+             RETURNING *`,
+            values,
+        );
+        const row = result.rows[0];
+        return row ? mapSubscription(row) : null;
+    }
+
+    async findDeliveryByDedupKey(dedupKey: string): Promise<DeliveryLog | null> {
+        const result = await this.pool.query<DeliveryRow>(
+            'SELECT * FROM pulse_delivery_log WHERE dedup_key = $1 LIMIT 1',
+            [dedupKey],
+        );
+        const row = result.rows[0];
+        return row ? mapDelivery(row) : null;
+    }
+
+    async saveDelivery(input: DeliveryInsertInput): Promise<DeliveryLog> {
+        const result = await this.pool.query<DeliveryRow>(
+            `INSERT INTO pulse_delivery_log (
+               subscription_id, item_ids, dedup_key, delivery_mode, status,
+               subject, html_preview, error_message, sent_at
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+             ON CONFLICT (dedup_key) DO UPDATE SET
+               subscription_id = EXCLUDED.subscription_id,
+               item_ids = EXCLUDED.item_ids,
+               delivery_mode = EXCLUDED.delivery_mode,
+               status = EXCLUDED.status,
+               subject = EXCLUDED.subject,
+               html_preview = EXCLUDED.html_preview,
+               error_message = EXCLUDED.error_message,
+               sent_at = EXCLUDED.sent_at
+             RETURNING *`,
+            [
+                input.subscriptionId,
+                JSON.stringify(input.itemIds),
+                input.dedupKey,
+                input.deliveryMode,
+                input.status,
+                input.subject,
+                input.htmlPreview,
+                input.errorMessage,
+                input.sentAt.toISOString(),
+            ],
+        );
+        const row = result.rows[0];
+        if (!row) {
+            throw new Error('写入投递日志失败：未返回记录');
+        }
+        return mapDelivery(row);
+    }
+
+    async listDeliveries(query: DeliveryQuery): Promise<DeliveryPage> {
+        const conditions: string[] = [];
+        const values: Array<string | number> = [];
+        if (query.subscriptionId !== undefined) {
+            values.push(query.subscriptionId);
+            conditions.push(`subscription_id = $${values.length}`);
+        }
+        const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        const countResult = await this.pool.query<{ total: string }>(
+            `SELECT COUNT(*)::text AS total FROM pulse_delivery_log ${whereClause}`,
+            values,
+        );
+        const total = Number.parseInt(countResult.rows[0]?.total ?? '0', 10);
+
+        const pageValues = [...values, query.pageSize, (query.page - 1) * query.pageSize];
+        const result = await this.pool.query<DeliverySummaryRow>(
+            `SELECT
+               id, subscription_id, item_ids, dedup_key, delivery_mode, status,
+               subject, error_message, sent_at,
+               (html_preview <> '') AS has_html_preview
+             FROM pulse_delivery_log
+             ${whereClause}
+             ORDER BY sent_at DESC, id DESC
+             LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+            pageValues,
+        );
+
+        return {
+            items: result.rows.map(mapDeliverySummary),
+            total,
+            page: query.page,
+            pageSize: query.pageSize,
+            pageCount: total === 0 ? 0 : Math.ceil(total / query.pageSize),
+        };
+    }
+
+    async getDeliveryById(deliveryId: string): Promise<DeliveryLog | null> {
+        if (!/^\d+$/.test(deliveryId)) {
+            return null;
+        }
+        const result = await this.pool.query<DeliveryRow>(
+            'SELECT * FROM pulse_delivery_log WHERE id = $1 LIMIT 1',
+            [deliveryId],
+        );
+        const row = result.rows[0];
+        return row ? mapDelivery(row) : null;
+    }
+
+    async listDeliveredItemIds(subscriptionId: string): Promise<string[]> {
+        if (!/^\d+$/.test(subscriptionId)) {
+            return [];
+        }
+        const result = await this.pool.query<{ item_ids: string[] | string | null }>(
+            `SELECT item_ids FROM pulse_delivery_log
+             WHERE subscription_id = $1
+               AND status <> 'FAILED'
+               AND dedup_key NOT LIKE $2`,
+            [subscriptionId, `${TEST_DEDUP_PREFIX}%`],
+        );
+        const delivered = new Set<string>();
+        for (const row of result.rows) {
+            for (const itemId of toStringArray(row.item_ids)) {
+                delivered.add(itemId);
+            }
+        }
+        return [...delivered];
     }
 }
