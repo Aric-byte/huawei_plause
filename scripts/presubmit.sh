@@ -66,6 +66,7 @@ run_gate() {
 run_gate 'Server Typecheck' npm run typecheck --workspace @huaweipulse/server
 run_gate 'Server Lint' npm run lint --workspace @huaweipulse/server
 run_gate 'Server Tests' npm run test --workspace @huaweipulse/server
+run_gate 'Web Typecheck' npm run typecheck --workspace @huaweipulse/web
 run_gate 'Web Lint' npm run lint --workspace @huaweipulse/web
 run_gate 'Web Build' npm run build --workspace @huaweipulse/web
 

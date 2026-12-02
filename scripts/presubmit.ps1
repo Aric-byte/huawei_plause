@@ -74,7 +74,8 @@ function Invoke-SecretsGuard {
         if ($excludedFileNames -contains $file.Name) { continue }
 
         $extension = [System.IO.Path]::GetExtension($file.Name).ToLowerInvariant()
-        if ($textExtensions -notcontains $extension) { continue }
+        $isConfigFile = @('Dockerfile', '.dockerignore', 'docker-compose.yml') -contains $file.Name
+        if (($textExtensions -notcontains $extension) -and (-not $isConfigFile)) { continue }
         if ($file.Length -gt 1048576) { continue }
 
         $lines = @(Get-Content -LiteralPath $file.FullName -ErrorAction SilentlyContinue)
@@ -105,6 +106,7 @@ Invoke-Gate 'Secrets Guard' { Invoke-SecretsGuard }
 Invoke-Gate 'Server Typecheck' { npm run typecheck --workspace @huaweipulse/server }
 Invoke-Gate 'Server Lint' { npm run lint --workspace @huaweipulse/server }
 Invoke-Gate 'Server Tests' { npm run test --workspace @huaweipulse/server }
+Invoke-Gate 'Web Typecheck' { npm run typecheck --workspace @huaweipulse/web }
 Invoke-Gate 'Web Lint' { npm run lint --workspace @huaweipulse/web }
 Invoke-Gate 'Web Build' { npm run build --workspace @huaweipulse/web }
 

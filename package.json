@@ -13,7 +13,10 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace @huaweipulse/server",
-    "build": "npm run build --workspace @huaweipulse/server",
+    "dev:web": "npm run dev --workspace @huaweipulse/web",
+    "build:server": "npm run build --workspace @huaweipulse/server",
+    "build:web": "npm run build --workspace @huaweipulse/web",
+    "build": "npm run build:server && npm run build:web",
     "start": "npm run start --workspace @huaweipulse/server",
     "typecheck": "npm run typecheck --workspace @huaweipulse/server",
     "lint": "npm run lint --workspace @huaweipulse/server",
