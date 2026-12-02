@@ -1,0 +1,12 @@
+{
+    "name": "@huaweipulse/web",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "HuaweiPulse Agent web workbench placeholder (React 18 + Vite 5 in P-04)",
+    "scripts": {
+        "lint": "node scripts/placeholder-check.mjs",
+        "build": "node scripts/placeholder-check.mjs",
+        "test": "node scripts/placeholder-check.mjs"
+    }
+}

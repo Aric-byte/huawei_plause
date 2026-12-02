@@ -1,0 +1,23 @@
+{
+  "name": "huawei-pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HuaweiPulse Agent - 华为云生态动态智能感知、变更分级与精准推送平台",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace @huaweipulse/server",
+    "build": "npm run build --workspace @huaweipulse/server",
+    "start": "npm run start --workspace @huaweipulse/server",
+    "typecheck": "npm run typecheck --workspace @huaweipulse/server",
+    "lint": "npm run lint --workspace @huaweipulse/server",
+    "test": "npm run test --workspace @huaweipulse/server",
+    "presubmit": "powershell -ExecutionPolicy Bypass -File scripts/presubmit.ps1"
+  }
+}
