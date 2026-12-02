@@ -5,8 +5,19 @@ export interface AppConfig {
     nodeEnv: string;
     databaseUrl: string | null;
     redisEnabled: boolean;
+    redisHost: string;
+    redisPort: number;
+    redisPassword: string | null;
+    redisConnectTimeoutMs: number;
+    redisItemTtlSeconds: number;
+    redisDedupTtlSeconds: number;
+    collectRateLimitSeconds: number;
+    collectLockTtlMs: number;
     maasProviderType: MaasProviderType;
     maasEndpointUrl: string;
+    maasApiKey: string | null;
+    maasModel: string;
+    maasTimeoutMs: number;
     mailEnabled: boolean;
     fetchTimeoutMs: number;
     fetchMaxItemsPerSource: number;
@@ -43,10 +54,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         nodeEnv: env.NODE_ENV ?? 'development',
         databaseUrl,
         redisEnabled: env.REDIS_ENABLED === 'true',
+        redisHost: nonEmpty(env.REDIS_HOST) ?? 'localhost',
+        redisPort: clamp(parseInteger(env.REDIS_PORT, 6379), 1, 65535),
+        redisPassword: nonEmpty(env.REDIS_PASSWORD),
+        redisConnectTimeoutMs: clamp(
+            parseInteger(env.REDIS_CONNECT_TIMEOUT_MS, 2000),
+            500,
+            10000,
+        ),
+        redisItemTtlSeconds: clamp(parseInteger(env.REDIS_ITEM_TTL_SECONDS, 300), 30, 86400),
+        redisDedupTtlSeconds: clamp(parseInteger(env.REDIS_DEDUP_TTL_SECONDS, 300), 30, 86400),
+        collectRateLimitSeconds: clamp(
+            parseInteger(env.COLLECT_RATE_LIMIT_SECONDS, 10),
+            0,
+            3600,
+        ),
+        collectLockTtlMs: clamp(parseInteger(env.COLLECT_LOCK_TTL_MS, 30000), 1000, 300000),
         maasProviderType: maasProviderType === 'MAAS' && maasApiKey ? 'MAAS' : 'NONE',
         maasEndpointUrl:
             nonEmpty(env.MAAS_ENDPOINT_URL) ??
             'https://infer-modelarts-cn-southwest-2.myhuaweicloud.com/v1/chat/completions',
+        maasApiKey,
+        maasModel: nonEmpty(env.MAAS_MODEL) ?? 'default',
+        maasTimeoutMs: clamp(parseInteger(env.MAAS_TIMEOUT_MS, 8000), 1000, 60000),
         mailEnabled,
         fetchTimeoutMs: clamp(parseInteger(env.FETCH_TIMEOUT_MS, 10000), 1000, 60000),
         fetchMaxItemsPerSource: clamp(parseInteger(env.FETCH_MAX_ITEMS_PER_SOURCE, 20), 1, 200),

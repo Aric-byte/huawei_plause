@@ -1,0 +1,181 @@
+{
+    "datasetVersion": "1.0.0",
+    "providerType": "NONE",
+    "description": "HuaweiPulse Agent P-02 离线评测集：覆盖 HIGH/MEDIUM/INFO 影响分级、技术栈识别与 XSS 安全清洗，仅用于 LOCAL_RULE 离线基线。",
+    "cases": [
+        {
+            "id": "impact-high-rds",
+            "category": "IMPACT",
+            "title": "华为云 RDS for PostgreSQL 安全公告：高危漏洞修复",
+            "content": "华为云发布 RDS for PostgreSQL 安全公告，修复高危漏洞，建议尽快升级实例版本并完成数据备份。",
+            "defaultStacks": [
+                "RDS"
+            ],
+            "expectedImpactLevel": "HIGH",
+            "expectedTechStacks": [
+                "RDS"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-high-dcs",
+            "category": "IMPACT",
+            "title": "华为云 DCS Redis 7 旧版本停止服务公告",
+            "content": "DCS Redis 部分旧版本将停止服务并下线，请尽快迁移至 Redis 7。",
+            "defaultStacks": [
+                "DCS"
+            ],
+            "expectedImpactLevel": "HIGH",
+            "expectedTechStacks": [
+                "DCS"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-high-opengauss",
+            "category": "IMPACT",
+            "title": "openGauss 内核升级存在不兼容变更",
+            "content": "openGauss 新版本升级包含不兼容变更，需要执行迁移与兼容性验证。",
+            "defaultStacks": [
+                "openGauss"
+            ],
+            "expectedImpactLevel": "HIGH",
+            "expectedTechStacks": [
+                "openGauss"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-high-codearts",
+            "category": "IMPACT",
+            "title": "CodeArts 旧版流水线 API 废弃通知",
+            "content": "CodeArts 旧版流水线 API 将于下月废弃，请迁移到新接口。",
+            "defaultStacks": [
+                "CodeArts"
+            ],
+            "expectedImpactLevel": "HIGH",
+            "expectedTechStacks": [
+                "CodeArts"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-medium-ecs",
+            "category": "IMPACT",
+            "title": "华为云 ECS 新增通用型实例规格",
+            "content": "弹性云服务器 ECS 新增多档通用型实例规格，优化性价比，支持更多业务场景。",
+            "defaultStacks": [
+                "ECS"
+            ],
+            "expectedImpactLevel": "MEDIUM",
+            "expectedTechStacks": [
+                "ECS"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-medium-modelarts",
+            "category": "IMPACT",
+            "title": "ModelArts 模型推理服务上线新特性",
+            "content": "ModelArts 上线模型推理新特性，支持更细粒度算力规格与 MaaS 调用优化。",
+            "defaultStacks": [
+                "ModelArts"
+            ],
+            "expectedImpactLevel": "MEDIUM",
+            "expectedTechStacks": [
+                "ModelArts"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-medium-dcs",
+            "category": "IMPACT",
+            "title": "DCS Redis 实例规格升级与性能优化",
+            "content": "分布式缓存 DCS Redis 新增实例规格，优化吞吐能力，支持更大连接数。",
+            "defaultStacks": [
+                "DCS"
+            ],
+            "expectedImpactLevel": "MEDIUM",
+            "expectedTechStacks": [
+                "DCS"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-info-ict-contest",
+            "category": "IMPACT",
+            "title": "华为 ICT 大赛创新赛报名指南更新",
+            "content": "大赛创新赛报名指南更新，包含赛题方向、材料清单与常见问题说明。",
+            "defaultStacks": [
+                "ICT_CONTEST"
+            ],
+            "expectedImpactLevel": "INFO",
+            "expectedTechStacks": [
+                "ICT_CONTEST"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "impact-info-codearts",
+            "category": "IMPACT",
+            "title": "CodeArts 帮助文档目录调整说明",
+            "content": "CodeArts 帮助文档目录结构调整，补充常见问题索引与示例链接。",
+            "defaultStacks": [
+                "CodeArts"
+            ],
+            "expectedImpactLevel": "INFO",
+            "expectedTechStacks": [
+                "CodeArts"
+            ],
+            "forbiddenOutputSubstrings": []
+        },
+        {
+            "id": "xss-rds-script",
+            "category": "XSS",
+            "title": "华为云 RDS 安全公告 <script>alert('xss')</script>",
+            "content": "<p>RDS 安全公告：修复高危漏洞。</p><script>alert('xss')</script><p>请升级实例并完成备份。</p><a href=\"javascript:alert('xss')\">点击查看</a>",
+            "defaultStacks": [
+                "RDS"
+            ],
+            "expectedImpactLevel": "HIGH",
+            "expectedTechStacks": [
+                "RDS"
+            ],
+            "forbiddenOutputSubstrings": [
+                "<script",
+                "javascript:"
+            ]
+        },
+        {
+            "id": "xss-modelarts-link",
+            "category": "XSS",
+            "title": "ModelArts 新特性 <script>alert(1)</script>",
+            "content": "<p>ModelArts 上线新特性。</p><script>alert(2)</script><p>详情 javascript:alert(3)</p>",
+            "defaultStacks": [
+                "ModelArts"
+            ],
+            "expectedImpactLevel": "MEDIUM",
+            "expectedTechStacks": [
+                "ModelArts"
+            ],
+            "forbiddenOutputSubstrings": [
+                "<script",
+                "javascript:"
+            ]
+        },
+        {
+            "id": "impact-info-blog",
+            "category": "IMPACT",
+            "title": "华为云开发者社区博客索引更新",
+            "content": "华为云开发者社区博客索引更新，汇总近期技术文章与活动信息。",
+            "defaultStacks": [
+                "ModelArts"
+            ],
+            "expectedImpactLevel": "INFO",
+            "expectedTechStacks": [
+                "ModelArts"
+            ],
+            "forbiddenOutputSubstrings": []
+        }
+    ]
+}

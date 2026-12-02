@@ -18,6 +18,7 @@
     "typecheck": "npm run typecheck --workspace @huaweipulse/server",
     "lint": "npm run lint --workspace @huaweipulse/server",
     "test": "npm run test --workspace @huaweipulse/server",
+    "eval:offline": "powershell -ExecutionPolicy Bypass -File tests/evaluate_pulse.ps1",
     "presubmit": "powershell -ExecutionPolicy Bypass -File scripts/presubmit.ps1"
   }
 }

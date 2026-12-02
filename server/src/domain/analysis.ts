@@ -1,4 +1,5 @@
-import { normalizeContent, toExcerpt } from './text.js';
+import { sanitizeExternalText } from './sanitize.js';
+import { toExcerpt } from './text.js';
 import type { ImpactLevel, PulseAnalysis } from './types.js';
 
 const STACK_ORDER = [
@@ -12,6 +13,8 @@ const STACK_ORDER = [
 ] as const;
 
 type TechStack = (typeof STACK_ORDER)[number];
+
+export const TECH_STACKS: readonly string[] = STACK_ORDER;
 
 const STACK_KEYWORDS: Record<TechStack, string[]> = {
     RDS: ['rds', '云数据库', 'mysql', 'postgresql', 'postgres', '数据库'],
@@ -121,8 +124,9 @@ export interface AnalyzeInput {
  * 本地确定性规则分析器，作为华为云 MaaS 不可用时的离线兜底。
  */
 export function analyzeContent(input: AnalyzeInput): PulseAnalysis {
-    const normalized = normalizeContent(input.content);
-    const text = `${input.title}\n${normalized}`;
+    const normalized = sanitizeExternalText(input.content);
+    const safeTitle = sanitizeExternalText(input.title);
+    const text = `${safeTitle}\n${normalized}`;
     const impactLevel = classifyImpactLevel(text);
     const techStacks = extractTechStacks(text, input.defaultStacks ?? []);
     const excerpt = toExcerpt(normalized, 200);
@@ -130,7 +134,10 @@ export function analyzeContent(input: AnalyzeInput): PulseAnalysis {
     return {
         impactLevel,
         techStacks,
-        aiSummary: excerpt.length > 0 ? `本地规则摘要：${excerpt}` : `本地规则摘要：${input.title}`,
+        aiSummary:
+            excerpt.length > 0
+                ? `本地规则摘要：${excerpt}`
+                : `本地规则摘要：${safeTitle}`,
         actionAdvice: buildActionAdvice(impactLevel, techStacks),
         generationMode: 'LOCAL_RULE',
     };

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { contentFingerprint, sha256Hex } from '../src/domain/fingerprint.js';
 import { FixtureFetcher } from '../src/infra/fixture-fetcher.js';
+import { LocalIntelligence } from '../src/infra/local-intelligence.js';
 import { MemoryRepository } from '../src/infra/memory-repository.js';
 import { CollectService } from '../src/services/collect-service.js';
 import { FIXTURES_DIR } from './helpers.js';
@@ -25,8 +26,11 @@ describe('SHA-256 指纹与去重幂等', () => {
             sources: repository,
             items: repository,
             fetchers: [new FixtureFetcher(FIXTURES_DIR)],
+            intelligence: new LocalIntelligence(),
             fetchTimeoutMs: 10000,
             fetchMaxItemsPerSource: 20,
+            collectRateLimitSeconds: 0,
+            collectLockTtlMs: 1000,
         });
 
         const first = await service.collect({ sourceCode: 'LOCAL_FIXTURE_DEMO' });

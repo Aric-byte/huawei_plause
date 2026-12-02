@@ -7,15 +7,19 @@ import type { Pool as PgPool } from 'pg';
 
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import type { ItemRepository, PulseCache, SourceRepository } from './domain/ports.js';
 import { redactSecrets } from './domain/redact.js';
-import type { HealthReport } from './domain/types.js';
-import type { ItemRepository, SourceRepository } from './domain/ports.js';
+import type { CapabilityReport, HealthReport } from './domain/types.js';
 import { FixtureFetcher } from './infra/fixture-fetcher.js';
 import { PublicSourceFetcher } from './infra/http-fetcher.js';
+import { createIntelligence } from './infra/maas-client.js';
+import { MemoryPulseCache } from './infra/memory-cache.js';
 import { MemoryRepository } from './infra/memory-repository.js';
 import { PgRepository } from './infra/pg-repository.js';
 import { locateServerRoot } from './infra/paths.js';
 import { runMigrations } from './infra/migration-runner.js';
+import { createRedisClient, RedisPulseCache } from './infra/redis-cache.js';
+import { AskService } from './services/ask-service.js';
 import { ItemService, SourceService } from './services/catalog-service.js';
 import { CollectService } from './services/collect-service.js';
 
@@ -96,7 +100,34 @@ async function selectRepository(config: ReturnType<typeof loadConfig>): Promise<
     }
 }
 
-function registerShutdown(server: Server, pool: PgPool | null): void {
+async function selectCache(config: ReturnType<typeof loadConfig>): Promise<PulseCache> {
+    if (!config.redisEnabled) {
+        return new MemoryPulseCache({ enabled: false, mode: 'DISABLED' });
+    }
+
+    const client = createRedisClient({
+        host: config.redisHost,
+        port: config.redisPort,
+        password: config.redisPassword,
+        connectTimeoutMs: config.redisConnectTimeoutMs,
+    });
+    const cache = new RedisPulseCache(
+        client,
+        new MemoryPulseCache({ enabled: true, mode: 'DEGRADED_MEMORY' }),
+        {
+            itemTtlSeconds: config.redisItemTtlSeconds,
+            dedupTtlSeconds: config.redisDedupTtlSeconds,
+        },
+    );
+    const health = await cache.init();
+    console.log(
+        `[redis] DCS Redis 状态：${health.mode}` +
+        (health.mode === 'REDIS' ? '（huaweipulse: 前缀，TTL 生效）' : '（有界内存降级）'),
+    );
+    return cache;
+}
+
+function registerShutdown(server: Server, pool: PgPool | null, cache: PulseCache): void {
     const shutdown = async (signal: string): Promise<void> => {
         console.log(`[server] 收到 ${signal}，正在优雅退出...`);
         server.close();
@@ -106,6 +137,11 @@ function registerShutdown(server: Server, pool: PgPool | null): void {
             } catch {
                 // 退出阶段忽略连接关闭异常。
             }
+        }
+        try {
+            await cache.close();
+        } catch {
+            // 退出阶段忽略缓存关闭异常。
         }
         process.exit(0);
     };
@@ -123,6 +159,14 @@ async function main(): Promise<void> {
     const config = loadConfig();
     const { repository, pool, driver, degraded, migrationsApplied } =
         await selectRepository(config);
+    const cache = await selectCache(config);
+    const intelligence = createIntelligence({
+        providerType: config.maasProviderType,
+        endpointUrl: config.maasEndpointUrl,
+        apiKey: config.maasApiKey,
+        model: config.maasModel,
+        timeoutMs: config.maasTimeoutMs,
+    });
 
     const staticDir = path.resolve(path.dirname(locateServerRoot()), 'web', 'dist');
     const startedAt = Date.now();
@@ -138,9 +182,12 @@ async function main(): Promise<void> {
             }
         }
 
-        const healthy = driver === 'POSTGRES' ? connected : !degraded;
+        const cacheHealth = await cache.health();
+        const databaseHealthy = driver === 'POSTGRES' ? connected : !degraded;
+        const redisHealthy = !config.redisEnabled || cacheHealth.connected;
+
         return {
-            status: healthy ? 'ok' : 'degraded',
+            status: databaseHealthy && redisHealthy ? 'ok' : 'degraded',
             service: 'huaweipulse-agent',
             version: '0.1.0',
             timestamp: new Date().toISOString(),
@@ -158,16 +205,54 @@ async function main(): Promise<void> {
                             : '未配置 DATABASE_URL，使用有界内存仓储（离线演示模式）',
             },
             redis: {
-                enabled: config.redisEnabled,
-                mode: config.redisEnabled ? 'DEGRADED_MEMORY' : 'DISABLED',
+                enabled: cacheHealth.enabled,
+                mode: cacheHealth.mode,
+                connected: cacheHealth.connected,
+                bound: cacheHealth.bound,
             },
             maas: {
                 providerType: config.maasProviderType,
-                mode: config.maasProviderType === 'MAAS' ? 'MAAS' : 'LOCAL_RULE',
+                mode: intelligence.mode,
             },
             mail: {
                 enabled: config.mailEnabled,
                 mode: config.mailEnabled ? 'SMTP' : 'DRY_RUN',
+            },
+        };
+    };
+
+    const capabilitiesProvider = async (): Promise<CapabilityReport> => {
+        const health = await healthProvider();
+        return {
+            service: health.service,
+            version: health.version,
+            timestamp: new Date().toISOString(),
+            database: {
+                driver: health.database.driver,
+                connected: health.database.connected,
+                mode: health.database.driver,
+            },
+            redis: {
+                enabled: health.redis.enabled,
+                mode: health.redis.mode,
+                connected: health.redis.connected,
+                bound: health.redis.bound,
+            },
+            maas: {
+                providerType: config.maasProviderType,
+                mode: intelligence.mode,
+                configured: config.maasProviderType === 'MAAS',
+            },
+            mail: {
+                enabled: health.mail.enabled,
+                mode: health.mail.mode,
+            },
+            features: {
+                collect: true,
+                ask: true,
+                snapshotDiff: true,
+                localFallback: true,
+                xssSafeText: true,
             },
         };
     };
@@ -177,24 +262,35 @@ async function main(): Promise<void> {
             sources: repository,
             items: repository,
             fetchers: [new PublicSourceFetcher(), new FixtureFetcher()],
+            intelligence,
+            cache,
             fetchTimeoutMs: config.fetchTimeoutMs,
             fetchMaxItemsPerSource: config.fetchMaxItemsPerSource,
+            collectRateLimitSeconds: config.collectRateLimitSeconds,
+            collectLockTtlMs: config.collectLockTtlMs,
+            itemCacheTtlSeconds: config.redisItemTtlSeconds,
+            dedupCacheTtlSeconds: config.redisDedupTtlSeconds,
         }),
-        itemService: new ItemService(repository),
+        itemService: new ItemService(repository, {
+            cache,
+            itemCacheTtlSeconds: config.redisItemTtlSeconds,
+        }),
         sourceService: new SourceService(repository),
+        askService: new AskService(repository, intelligence),
         healthProvider,
+        capabilitiesProvider,
         staticDir,
     });
 
     const server = app.listen(config.port, () => {
         console.log(
             `[server] HuaweiPulse Agent 已启动：http://0.0.0.0:${config.port} ` +
-            `(db=${driver}, redis=${config.redisEnabled ? 'DEGRADED_MEMORY' : 'DISABLED'}, ` +
-            `maas=${config.maasProviderType}, mail=${config.mailEnabled ? 'SMTP' : 'DRY_RUN'})`,
+            `(db=${driver}, redis=${config.redisEnabled ? 'CONFIGURED' : 'DISABLED'}, ` +
+            `maas=${intelligence.mode}, mail=${config.mailEnabled ? 'SMTP' : 'DRY_RUN'})`,
         );
     });
 
-    registerShutdown(server, pool);
+    registerShutdown(server, pool, cache);
 }
 
 void main().catch((error: unknown) => {

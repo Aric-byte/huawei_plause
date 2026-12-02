@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { computeSnapshotDiff } from '../src/domain/diff.js';
 import { FixtureFetcher } from '../src/infra/fixture-fetcher.js';
+import { LocalIntelligence } from '../src/infra/local-intelligence.js';
 import { MemoryRepository } from '../src/infra/memory-repository.js';
 import { CollectService } from '../src/services/collect-service.js';
 
@@ -52,8 +53,11 @@ describe('Snapshot Diff', () => {
                 sources: repository,
                 items: repository,
                 fetchers: [new FixtureFetcher(directory)],
+                intelligence: new LocalIntelligence(),
                 fetchTimeoutMs: 10000,
                 fetchMaxItemsPerSource: 20,
+                collectRateLimitSeconds: 0,
+                collectLockTtlMs: 1000,
             });
 
             const first = await service.collect({ sourceCode: 'LOCAL_FIXTURE_DEMO' });

@@ -1,8 +1,10 @@
 import type {
+    AskAnswer,
     GenerationMode,
     ImpactLevel,
     ItemPage,
     ItemQuery,
+    PulseAnalysis,
     PulseItem,
     PulseSource,
     RawContentItem,
@@ -76,4 +78,51 @@ export interface ItemRepository {
     listItems(query: ItemQuery): Promise<ItemPage>;
     getItemById(itemId: string): Promise<PulseItem | null>;
     listSnapshotDiffs(itemId: string): Promise<SnapshotDiff[]>;
+}
+export interface RateLimitResult {
+    allowed: boolean;
+    retryAfterSeconds: number;
+}
+
+export interface LockHandle {
+    key: string;
+    token: string;
+    ttlMs: number;
+}
+
+export interface CacheHealth {
+    enabled: boolean;
+    mode: 'REDIS' | 'DEGRADED_MEMORY' | 'DISABLED';
+    connected: boolean;
+    bound: number;
+}
+
+export interface PulseCache {
+    getItemPage(cacheKey: string): Promise<ItemPage | null>;
+    setItemPage(cacheKey: string, page: ItemPage, ttlSeconds: number): Promise<void>;
+    invalidateItemCaches(): Promise<number>;
+    isDuplicate(contentSha256: string): Promise<boolean>;
+    rememberFingerprint(contentSha256: string, ttlSeconds: number): Promise<void>;
+    acquireRateLimit(scope: string, ttlSeconds: number): Promise<RateLimitResult>;
+    acquireLock(scope: string, ttlMs: number): Promise<LockHandle | null>;
+    releaseLock(handle: LockHandle): Promise<boolean>;
+    health(): Promise<CacheHealth>;
+    close(): Promise<void>;
+}
+
+export interface IntelligenceAnalyzeInput {
+    title: string;
+    content: string;
+    defaultStacks?: readonly string[];
+}
+
+export interface AskRequest {
+    question: string;
+    items: PulseItem[];
+}
+
+export interface IntelligencePort {
+    readonly mode: 'MAAS' | 'LOCAL_RULE';
+    analyze(input: IntelligenceAnalyzeInput): Promise<PulseAnalysis>;
+    answer(request: AskRequest): Promise<AskAnswer>;
 }

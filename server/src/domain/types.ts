@@ -92,6 +92,7 @@ export interface CollectSourceResult {
     changed: number;
     diffs: number;
     status: string;
+    generationMode?: GenerationMode;
     error?: string;
 }
 
@@ -105,7 +106,56 @@ export interface CollectResult {
     duplicates: number;
     changed: number;
     diffs: number;
+    skippedReason?: 'LOCKED' | 'RATE_LIMITED';
+    retryAfterSeconds?: number;
     results: CollectSourceResult[];
+}
+
+export interface AskCitation {
+    id: string;
+    title: string;
+    url: string;
+    impactLevel: ImpactLevel;
+    techStacks: string[];
+}
+
+export interface AskAnswer {
+    answer: string;
+    citations: AskCitation[];
+    generationMode: GenerationMode;
+}
+
+export interface CapabilityReport {
+    service: string;
+    version: string;
+    timestamp: string;
+    database: {
+        driver: 'POSTGRES' | 'MEMORY';
+        connected: boolean;
+        mode: 'POSTGRES' | 'MEMORY';
+    };
+    redis: {
+        enabled: boolean;
+        mode: 'REDIS' | 'DEGRADED_MEMORY' | 'DISABLED';
+        connected: boolean;
+        bound: number;
+    };
+    maas: {
+        providerType: 'NONE' | 'MAAS';
+        mode: 'LOCAL_RULE' | 'MAAS';
+        configured: boolean;
+    };
+    mail: {
+        enabled: boolean;
+        mode: 'DRY_RUN' | 'SMTP';
+    };
+    features: {
+        collect: boolean;
+        ask: boolean;
+        snapshotDiff: boolean;
+        localFallback: boolean;
+        xssSafeText: boolean;
+    };
 }
 
 export interface HealthReport {
@@ -121,7 +171,9 @@ export interface HealthReport {
     };
     redis: {
         enabled: boolean;
-        mode: 'DISABLED' | 'DEGRADED_MEMORY';
+        mode: 'REDIS' | 'DEGRADED_MEMORY' | 'DISABLED';
+        connected: boolean;
+        bound: number;
     };
     maas: {
         providerType: 'NONE' | 'MAAS';
